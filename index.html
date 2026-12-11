@@ -1360,7 +1360,7 @@ const DEFAULTS = {
     // price = USD per 1M tokens (input/output), used for cost estimates; null = unknown
     claude: { type: "claude", label: "Claude", enabled: true, model: "claude-sonnet-5-5", key: "", price: { in: 2, out: 10 } },
     openai: { type: "openai", label: "ChatGPT", enabled: true, model: "gpt-6.2-sol", key: "", price: null },
-    gemini: { type: "gemini", label: "Gemini", enabled: true, model: "gemini-4-neon", key: "", search: true, price: null },
+    gemini: { type: "gemini", label: "Gemini", enabled: true, model: "gemini-3.8-flash", key: "", search: true, price: null },
     local: { type: "ollama", label: "Local (Ollama)", enabled: true, url: "http://127.0.0.1:11434", model: "qwen3:8b", price: { in: 0, out: 0 } },
   },
   // OPCT "머신": PCs that run local models (Ollama). Add other PCs on your network here.
@@ -1656,12 +1656,16 @@ const adapters = {
     if (!video && urlContext) tools.push({ url_context: {} });
     if (tools.length) body.tools = tools;
     if (effort) body.generationConfig = { thinkingConfig: { thinkingLevel: effort === "low" ? "low" : "high" } };
-    const data = await postJson(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(p.model)}:generateContent`,
-      { "x-goog-api-key": p.key },
-      body,
-      signal,
-    );
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(p.model)}:generateContent`;
+    let data;
+    try {
+      data = await postJson(url, { "x-goog-api-key": p.key }, body, signal);
+    } catch (e) {
+      // free keys: Google Search grounding has no free quota (429). Answer without search instead of failing.
+      if (!body.tools || !/\b429\b|quota/i.test(String(e.message))) throw e;
+      delete body.tools;
+      data = await postJson(url, { "x-goog-api-key": p.key }, body, signal);
+    }
     const cand = data.candidates?.[0] || {};
     const text = (cand.content?.parts || []).map((x) => x.text || "").join("").trim();
     const sources = (cand.groundingMetadata?.groundingChunks || []).map((c) => c.web).filter((w) => w?.uri).map((w) => ({ url: w.uri, title: w.title || w.uri }));
