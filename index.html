@@ -359,6 +359,13 @@
   <h3>스스로 공부하기</h3>
   <div class="row"><span>자동 조사</span><label class="muted"><input type="checkbox" id="rsAuto" /> 확신도가</label><span class="muted"><input id="rsTh" type="number" min="0" max="100" style="width:60px" /> 미만이면 스스로 조사</span></div>
   <div class="row"><span>자료</span><span class="muted"><label><input type="checkbox" id="rsWiki" /> 위키백과</label> <label><input type="checkbox" id="rsWeb" /> 웹 검색</label> <label><input type="checkbox" id="rsYt" /> YouTube</label></span><span class="muted">토론 <select id="rsRounds"><option value="1">1라운드</option><option value="2">2라운드</option><option value="3">3라운드</option></select></span></div>
+  <div id="oaiBox">
+    <h3>외부 앱 연결 (OpenAI 호환)</h3>
+    <p class="muted" style="margin:0 0 6px">OpenAI를 지원하는 앱(채팅 앱, 코딩 도구, 자동화 툴)에서 RWM을 하나의 AI처럼 쓸 수 있어요. 아래 주소·키·모델 이름을 그 앱의 OpenAI 설정에 넣으세요. 키는 비밀번호처럼 다루세요.</p>
+    <div class="row"><span>주소 (Base URL)</span><input id="oaiUrl" readonly onclick="this.select()" /><button class="sm" onclick="copyText($('oaiUrl').value, this)">복사</button></div>
+    <div class="row"><span>API 키</span><input id="oaiKey" type="password" readonly placeholder="'키 보기'를 누르세요" onclick="this.select()" /><span><button class="sm" onclick="showApiKey()">키 보기</button> <button class="sm" onclick="copyApiKey(this)">복사</button> <button class="sm danger" onclick="rotateApiKey()">새 키</button></span></div>
+    <div class="row"><span>모델 이름</span><span class="muted" id="oaiModels" style="grid-column:span 2"></span></div>
+  </div>
   <h3>백업</h3>
   <div class="row"><span>데이터</span><span><button class="sm" onclick="backupDownload()">백업 파일 받기</button> <label class="sm" style="cursor:pointer; text-decoration:underline">백업 불러오기<input type="file" accept=".json" style="display:none" onchange="backupRestore(this)" /></label></span><span class="muted" id="bkNote"></span></div>
   <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px"><button onclick="closeModal('settings')">닫기</button><button class="primary" onclick="saveSettings()">저장</button></div>
@@ -1117,10 +1124,19 @@ function openSettings() {
   $("imgModel").value = status.config.image?.model || "";
   const R = status.config.research || {};
   $("rsAuto").checked = R.auto !== false; $("rsTh").value = R.threshold ?? 60; $("rsWiki").checked = R.wiki !== false; $("rsWeb").checked = R.web !== false; $("rsYt").checked = R.youtube !== false; $("rsRounds").value = String(R.rounds || 2);
+  $("oaiBox").style.display = status.web ? "none" : "";
+  $("oaiUrl").value = location.origin + "/v1";
+  $("oaiKey").value = ""; $("oaiKey").type = "password";
+  $("oaiModels").innerHTML = ["rwm-auto", ...(status.available.length > 1 ? ["rwm-council"] : []), "rwm-agent", ...status.available.map((n) => "rwm-" + n)].map((m) => `<code>${esc(m)}</code>`).join(" ") + "<br/>rwm-auto = 알아서 제일 잘 맞는 AI";
   if (status.web) $("keyNote").innerHTML = "웹 버전: 키는 <b>이 브라우저에만</b> 저장되고, 각 AI 회사로 직접 전송됩니다 (RWM 서버는 없어요). 공용 PC에서는 쓰지 마세요. 비워 두면 기존 값 유지, <code>-</code> 입력 시 삭제. Ollama는 OLLAMA_ORIGINS 설정이 필요해요.";
   $("settings").classList.add("open");
 }
 function closeModal(id) { $(id).classList.remove("open"); }
+async function copyText(t, btn) { try { await navigator.clipboard.writeText(t); if (btn) { btn.textContent = "복사됨"; setTimeout(() => (btn.textContent = "복사"), 1500); } } catch { alert("복사가 안 돼요. 칸을 눌러 직접 복사해 주세요."); } }
+async function fetchApiKey(rotate = false) { const r = await fetch("/api/apikey", { method: "POST", headers: H, body: JSON.stringify({ rotate }) }); if (!r.ok) throw new Error("키를 못 가져왔어요"); return (await r.json()).key; }
+async function showApiKey() { $("oaiKey").value = await fetchApiKey(); $("oaiKey").type = "text"; }
+async function copyApiKey(btn) { if (!$("oaiKey").value) $("oaiKey").value = await fetchApiKey(); copyText($("oaiKey").value, btn); }
+async function rotateApiKey() { if (!confirm("새 키를 만들면 지금 키를 쓰는 앱은 연결이 끊겨요. 계속할까요?")) return; $("oaiKey").value = await fetchApiKey(true); $("oaiKey").type = "text"; }
 async function saveSettings() {
   const patch = { judge: $("judge").value, image: { provider: $("imgProv").value, model: $("imgModel").value }, providers: {},
     research: { auto: $("rsAuto").checked, threshold: Number($("rsTh").value), wiki: $("rsWiki").checked, web: $("rsWeb").checked, youtube: $("rsYt").checked, rounds: Number($("rsRounds").value) } };
