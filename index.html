@@ -22,7 +22,11 @@
 })();
 </script>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#16181f" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="RWM" />
 <title>RWM · 나만의 AI</title>
 <style>
   :root { --bg:#0e0f13; --panel:#16181f; --panel2:#1b1e27; --line:#262a35; --text:#e8e9ee; --dim:#9aa0ad; --gold:#d6b25e; --good:#4cc38a; --bad:#e5605e; --warn:#e0a84a; --me:#1f2a44; }
@@ -112,9 +116,53 @@
   .chk { display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; font-size:12.5px; }
   img.gen { max-width:260px; border-radius:10px; margin-top:8px; border:1px solid var(--line); }
   a { color: #9ecbff; } a:visited { color: #c6a8ff; }
+  /* 폰 화면 */
+  #mtop, #scrim { display:none; }
+  @media (max-width: 760px) {
+    body { height:100dvh; font-size:15px; }
+    aside { position:fixed; top:0; left:0; bottom:0; width:84vw; max-width:320px; z-index:20; transform:translateX(-102%); transition:transform .22s ease; padding-top:calc(18px + env(safe-area-inset-top)); box-shadow:4px 0 24px #0008; }
+    body.drawer aside { transform:none; }
+    #scrim { position:fixed; inset:0; background:#0009; z-index:19; }
+    body.drawer #scrim { display:block; }
+    #mtop { display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top)) 12px 8px; background:var(--panel); border-bottom:1px solid var(--line); }
+    #mtop .ham { font-size:20px; line-height:1; padding:6px 11px; }
+    #mtop b { color:var(--gold); letter-spacing:4px; font-size:17px; }
+    #mtop .mstat { margin-left:auto; display:flex; gap:5px; align-items:center; font-size:12px; color:var(--dim); }
+    .tabs { padding:0 6px; overflow-x:auto; scrollbar-width:none; flex-shrink:0; }
+    .tabs::-webkit-scrollbar { display:none; }
+    .tabs button { white-space:nowrap; padding:11px 10px; font-size:13.5px; flex-shrink:0; }
+    #log { padding:14px 12px; }
+    .msg { margin-bottom:14px; }
+    .bubble { padding:10px 13px; }
+    .user .bubble { max-width:88%; }
+    .empty { margin-top:8vh; padding:0 12px; font-size:14px; }
+    .empty b { font-size:24px; }
+    #composer { flex-wrap:wrap; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); gap:6px; align-items:center; }
+    #composer textarea { order:-1; flex:1 1 100%; min-height:44px; max-height:140px; font-size:16px; }
+    #composer > span { flex-direction:row !important; }
+    #composer > span:last-child { margin-left:auto; align-items:center; flex-direction:column !important; gap:2px !important; }
+    #composer > span:last-child label { font-size:10.5px !important; white-space:nowrap; }
+    #composer select { max-width:30vw; font-size:13px; padding:7px 4px; }
+    #composer button[onclick="snapScreen()"] { display:none; }
+    #composer button.sm, #composer label.sm { padding:7px 9px; font-size:12.5px; border:1px solid var(--line); border-radius:8px; background:#232733; }
+    #sendBtn { padding:9px 16px; }
+    input, select, textarea { font-size:16px; }
+    .pad { padding:14px 12px; }
+    .split { flex-direction:column; overflow:auto; }
+    .list { width:auto; border-right:none; border-bottom:1px solid var(--line); overflow:visible; }
+    .detail { padding:14px 12px; overflow:visible; }
+    .grid { grid-template-columns:1fr; }
+    .row, .row2 { grid-template-columns:1fr; gap:4px; }
+    .mcard { width:100%; max-height:100dvh; border-radius:0; padding:16px 14px calc(16px + env(safe-area-inset-bottom)); }
+    .modal { align-items:stretch; }
+    table { display:block; overflow-x:auto; }
+    img.gen { max-width:100%; }
+    .phases { flex-wrap:wrap; }
+  }
 </style>
 </head>
 <body>
+<div id="scrim" onclick="document.body.classList.remove('drawer')"></div>
 <aside>
   <h1>RWM</h1>
   <div class="sub">여러 AI를 하나로 묶은 나만의 AI 회사</div>
@@ -132,6 +180,11 @@
 </aside>
 
 <main>
+  <div id="mtop">
+    <button class="ham" aria-label="메뉴" onclick="document.body.classList.toggle('drawer')">☰</button>
+    <b>RWM</b>
+    <span class="mstat" id="mstat"></span>
+  </div>
   <div class="tabs" id="tabs">
     <button data-v="chat" class="on">대화</button>
     <button data-v="study">학습 · 조사</button>
@@ -350,9 +403,12 @@ const post = (p, b) => api(p, { method: "POST", body: JSON.stringify(b || {}) })
 const del = (p) => api(p, { method: "DELETE" });
 
 // ---------- tabs ----------
+if (matchMedia("(max-width: 760px)").matches) $("input").placeholder = "무엇이든 물어보세요";
 $("tabs").onclick = (e) => {
   const v = e.target.dataset.v;
   if (!v) return;
+  document.body.classList.remove("drawer");
+  e.target.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("on", s.id === "v-" + v));
   ({ study: loadStudy, agents: loadAgents, workflows: loadWorkflows, runs: loadRuns, routines: loadRoutines, resources: renderResources, senses: loadSenses })[v]?.();
@@ -368,6 +424,9 @@ async function refresh() {
     const why = on ? esc(p.model) : p.enabled === false ? "꺼짐" : p.type === "ollama" ? "Ollama 미실행" : "API 키 필요";
     return `<div class="prov"><span class="dot ${on ? "on" : ""}"></span><b>${esc(p.label || n)}</b><span class="muted">${why}</span></div>`;
   }).join("");
+  if ($("mstat")) $("mstat").innerHTML = status.available.length
+    ? status.available.map((n) => `<span class="dot on"></span>${esc(label(n))}`).join(" ")
+    : `<span class="dot"></span>AI 연결 필요`;
   const m = $("mode"), cur = m.value || "auto";
   m.innerHTML = `<option value="auto">자동 (최적 AI)</option><option value="council">전원 회의</option><option value="agent">에이전트 (도구 사용)</option>` + status.available.map((n) => `<option value="${n}">${esc(label(n))}만</option>`).join("");
   m.value = [...m.options].some((o) => o.value === cur) ? cur : "auto";
@@ -1044,6 +1103,7 @@ async function saveResources() {
 
 // ---------- settings ----------
 function openSettings() {
+  document.body.classList.remove("drawer");
   const P = status.config.providers;
   $("setRows").innerHTML = Object.entries(P).map(([n, p]) => `
     <div class="row"><b>${esc(p.label || n)}</b><input data-n="${n}" data-k="model" value="${esc(p.model)}" placeholder="모델 이름" />
@@ -1386,6 +1446,8 @@ function loadConfig() {
   const saved = readJson("config.json", {});
   const cfg = structuredClone(DEFAULTS);
   if (saved.port) cfg.port = saved.port;
+  // extra trusted web origins (edit data/config.json by hand; not changeable through the API)
+  if (Array.isArray(saved.allowedOrigins)) cfg.allowedOrigins = saved.allowedOrigins.filter((s) => typeof s === "string" && /^https?:\/\/[^/]+$/.test(s));
   if (saved.judge) cfg.judge = saved.judge;
   if (saved.optimize) cfg.optimize = saved.optimize;
   if (Array.isArray(saved.machines)) cfg.machines = saved.machines;
